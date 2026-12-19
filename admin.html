@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>إحصائيات المبرمج — VORTEX V2</title>
+  <style>body{font-family:system-ui,sans-serif;background:#060c1a;color:#fff;padding:24px}</style>
+</head>
+<body>
+  <h2>📊 إحصائيات VORTEX V2</h2>
+  <pre id="out">جاري التحميل...</pre>
+  <script type="module">
+    import { ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { db } from "./room.js";
+    onValue(ref(db, "analytics"), (s) => { out.textContent = JSON.stringify(s.val() || {}, null, 2); });
+  </script>
+</body>
+</html>

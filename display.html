@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>شاشة العرض — VORTEX V2</title>
+  <style>
+    body{font-family:system-ui,sans-serif;background:#060c1a;color:#fff;margin:0;padding:24px;text-align:center}
+    .bracket{display:grid;grid-template-columns:1fr 120px 1fr;gap:16px;align-items:center;max-width:1000px;margin:0 auto}
+    .side{display:flex;flex-direction:column;gap:10px}
+    .team{background:#0e1632;border:1px solid #facc1566;border-radius:12px;padding:12px;font-weight:700}
+    .joker{margin:16px auto;display:inline-block;padding:8px 18px;border-radius:999px;background:#38bdf822;border:1px solid #38bdf8}
+    .buzz{margin-top:18px;font-size:2rem;color:#facc15}
+  </style>
+</head>
+<body>
+  <h1 id="title">VORTEX — شاشة البطولة</h1>
+  <div id="joker" class="joker"></div>
+  <div id="bracket" class="bracket"></div>
+  <div id="buzz" class="buzz"></div>
+
+  <script type="module">
+    import { watchRoom, trackVisit } from "./room.js";
+    const roomId = new URLSearchParams(location.search).get("room") || "EID2026";
+    trackVisit(roomId, "display");
+
+    watchRoom(roomId, (state) => {
+      if (!state) return;
+      joker.style.display = state.settings?.jokerEnabled ? "inline-block" : "none";
+      joker.textContent = state.joker?.label || "";
+
+      const teams = Object.values(state.teams || {});
+      const half = Math.ceil(teams.length / 2);
+      const right = teams.slice(0, half).map(t => `<div class="team">${t.name} (${t.score})</div>`).join("");
+      const left = teams.slice(half).map(t => `<div class="team">${t.name} (${t.score})</div>`).join("");
+      bracket.innerHTML = `<div class="side">${right}</div><div>⚡</div><div class="side">${left}</div>`;
+
+      buzz.textContent = state.buzz?.winnerId
+        ? `🔔 ضغط أولاً: ${state.players?.[state.buzz.winnerId]?.name || ""}`
+        : "";
+    });
+  </script>
+</body>
+</html>

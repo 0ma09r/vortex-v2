@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>دخول اللاعب — VORTEX V2</title>
+  <style>
+    body{font-family:system-ui,sans-serif;background:#060c1a;color:#fff;margin:0;padding:24px;text-align:center}
+    input,button{padding:12px 18px;border-radius:12px;border:none;font-size:1.1rem}
+    .buzz{width:200px;height:200px;border-radius:50%;background:#dc2626;color:#fff;font-size:2rem;margin-top:24px;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div id="joinBox">
+    <h2>اكتب اسمك للدخول</h2>
+    <input id="nameInput" placeholder="اسمك" />
+    <button id="joinBtn">دخول</button>
+  </div>
+  <div id="gameBox" style="display:none">
+    <h3 id="status">في انتظار المضيف...</h3>
+    <button id="buzzBtn" class="buzz">🔔</button>
+  </div>
+
+  <script type="module">
+    import { joinPlayer, watchRoom, roomRef, trackVisit } from "./room.js";
+    import { update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const roomId = new URLSearchParams(location.search).get("room") || "EID2026";
+    trackVisit(roomId, "player");
+    let myId = null;
+
+    joinBtn.onclick = async () => {
+      myId = await joinPlayer(roomId, nameInput.value);
+      if (!myId) return;
+      joinBox.style.display = "none";
+      gameBox.style.display = "block";
+    };
+
+    buzzBtn.onclick = async () => {
+      if (!myId) return;
+      await update(roomRef(roomId, "buzz"), { locked: true, winnerId: myId, at: Date.now() });
+    };
+
+    watchRoom(roomId, (state) => {
+      if (!state || !myId) return;
+      if (!state.players?.[myId]) {
+        status.textContent = state.banned?.[myId] ? "تم طردك من الغرفة." : "خرجت من الغرفة.";
+        buzzBtn.disabled = true;
+        return;
+      }
+      const teamId = state.players[myId].teamId;
+      status.textContent = teamId ? `فريقك: ${state.teams?.[teamId]?.name}` : "بانتظار تعيين فريقك من المضيف...";
+      buzzBtn.disabled = !!state.buzz?.locked;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>تحكم المضيف — VORTEX V2</title>
+  <style>
+    body{font-family:system-ui,sans-serif;background:#060c1a;color:#fff;margin:0;padding:16px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+    .box{background:#0e1632;border:1px solid #ffffff22;border-radius:12px;padding:12px}
+    button,input,select{background:#18244d;color:#fff;border:1px solid #ffffff30;border-radius:8px;padding:8px 10px;margin:4px 2px;cursor:pointer}
+    .row{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #ffffff12}
+  </style>
+</head>
+<body>
+  <h2>🎛️ تحكم المضيف</h2>
+  <div>
+    <input id="roomInput" value="EID2026" />
+    <select id="bracketSize">
+      <option value="2">2 فرق</option>
+      <option value="4">4 فرق</option>
+      <option value="8" selected>8 فرق</option>
+    </select>
+    <button id="initBtn">تهيئة الغرفة</button>
+  </div>
+
+  <div class="grid">
+    <div class="box">
+      <h3>⚙️ الإعدادات (تفعيل/إيقاف)</h3>
+      <div id="settingsBox"></div>
+    </div>
+    <div class="box">
+      <h3>🧩 الجوكر والعرض</h3>
+      <button id="rollJoker">تغيير الجوكر عشوائياً</button>
+      <button id="showQ">إظهار السؤال على الشاشة</button>
+      <button id="hideQ">إخفاء السؤال</button>
+      <button id="resetBuzz">فتح الجرس</button>
+      <div id="jokerLabel"></div>
+    </div>
+    <div class="box">
+      <h3>👥 اللاعبون والفرق</h3>
+      <button id="randBtn">توزيع عشوائي (رول)</button>
+      <div id="playersBox"></div>
+    </div>
+    <div class="box">
+      <h3>🏆 النقاط</h3>
+      <div id="teamsBox"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initRoom, watchRoom, assignTeam, randomizeTeams, kickPlayer, roomRef, trackVisit } from "./room.js";
+    import { update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    let roomId = new URLSearchParams(location.search).get("room") || "EID2026";
+    roomInput.value = roomId;
+    let state = null;
+    let unsub = null;
+
+    const bind = () => {
+      if (unsub) unsub();
+      unsub = watchRoom(roomId, (data) => { state = data; render(); });
+    };
+
+    trackVisit(roomId, "host");
+    bind();
+
+    initBtn.onclick = async () => {
+      roomId = roomInput.value.trim() || "EID2026";
+      await initRoom(roomId, +bracketSize.value);
+      bind();
+    };
+    randBtn.onclick = () => state && randomizeTeams(roomId, state.players, state.meta.bracketSize, state.settings.maxTeamSize);
+    showQ.onclick = () => update(roomRef(roomId, "question"), { visible: true });
+    hideQ.onclick = () => update(roomRef(roomId, "question"), { visible: false });
+    resetBuzz.onclick = () => update(roomRef(roomId, "buzz"), { locked: false, winnerId: null, teamId: null });
+    rollJoker.onclick = () => {
+      const pool = [
+        { type: "boost", value: 100, label: "جوكر +100" },
+        { type: "trap", value: -100, label: "جوكر فخ -100" },
+        { type: "double", value: 2, label: "جوكر مضاعف x2" }
+      ];
+      update(roomRef(roomId, "joker"), pool[Math.floor(Math.random() * pool.length)]);
+    };
+
+    function render() {
+      if (!state) return;
+      jokerLabel.textContent = "الحالي: " + (state.joker?.label || "-");
+
+      const s = state.settings || {};
+      const keys = ["soundGuessEnabled", "jokerEnabled", "powerCardsEnabled", "autoBalanceTeams"];
+      settingsBox.innerHTML = keys.map(k => `<label><input type="checkbox" data-k="${k}" ${s[k] ? "checked" : ""}/> ${k}</label><br>`).join("");
+      settingsBox.querySelectorAll("input").forEach(inp => inp.onchange = () => update(roomRef(roomId, `settings/${inp.dataset.k}`), inp.checked));
+
+      const teams = Object.values(state.teams || {});
+      teamsBox.innerHTML = teams.map(t => `
+        <div class="row">
+          <span>${t.name} (${t.score})</span>
+          <span>
+            <button data-t="${t.id}" data-d="100">+100</button>
+            <button data-t="${t.id}" data-d="-100">-100</button>
+          </span>
+        </div>`).join("");
+      teamsBox.querySelectorAll("button[data-t]").forEach(b => b.onclick = () => {
+        const cur = state.teams[b.dataset.t].score || 0;
+        update(roomRef(roomId, `teams/${b.dataset.t}`), { score: cur + (+b.dataset.d) });
+      });
+
+      const players = Object.values(state.players || {});
+      playersBox.innerHTML = players.map(p => `
+        <div class="row">
+          <span>${p.name} — فريق ${p.teamId || "انتظار"}</span>
+          <span>
+            <select data-p="${p.id}">${teams.map(t => `<option value="${t.id}" ${p.teamId == t.id ? "selected" : ""}>ف${t.id}</option>`).join("")}</select>
+            <button data-kick="${p.id}" data-name="${p.name}">طرد</button>
+          </span>
+        </div>`).join("");
+      playersBox.querySelectorAll("select[data-p]").forEach(sel => sel.onchange = () => assignTeam(roomId, sel.dataset.p, +sel.value));
+      playersBox.querySelectorAll("button[data-kick]").forEach(btn => btn.onclick = () => kickPlayer(roomId, btn.dataset.kick, btn.dataset.name));
+    }
+  </script>
+</body>
+</html>
